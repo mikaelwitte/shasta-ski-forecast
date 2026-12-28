@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parsePark, parseStation, chainSummary, buildForecast, forecastRow, score} from '../scripts/lib.mjs';
+import {parsePark, parseStation, chainSummary, buildForecast, forecastRow, score, alertText} from '../scripts/lib.mjs';
 
 const park = `<style>.x{}</style><h2>Current Conditions</h2><div><b>Douglas</b><span>24°F</span><span>Wind: 1 mph (G 2) • 132°</span></div><div><b>Coyote</b><span>22°F</span><span>Wind: 3 mph (G 5) &bull; 336°</span></div><div><b>Gray Butte</b><span>19&deg;F</span><span>Wind: 16 mph (G 33) • 286°</span></div><div><b>Marmot</b><span>25°F</span><span>Wind: 0 mph • 0°</span></div>
 <h2>Daily Conditions Report</h2><p><strong>Operating Hours:</strong> 9-4</p><p><strong>Twilight Skiing:</strong> Closed</p><p><strong>Updated:</strong> 12/26/2026 18:56:25</p><p><strong>Trails Open:</strong> 25</p><p><strong>Lifts Open:</strong> 4</p><p><strong>Ski Park Hwy:</strong> <span>AWD or Chains Advised</span> Chains/4WD advised.</p><p>Weather: Sunny</p><h3>Snow Totals</h3><b>24h:</b> 21"<b>48h:</b> 21"<b>72h:</b> 21"<b>Month‑to‑date:</b> 30.5"<b>Season‑to‑date:</b> 30.5"
@@ -10,6 +10,8 @@ test('ski park page', () => {
   assert.deepEqual([p.liftsOpen, p.trails, p.s24, p.season, p.hours, p.hwy, p.updated], [4, 25, 21, 30.5, '9-4', 'AWD or Chains Advised', 'Saturday, Dec 26 at 6:56 PM']);
   assert.deepEqual(p.lifts[3], {n: 'Gray Butte', status: 'Closed', hours: '10-3', t: 19, w: 16, g: 33});
   assert.deepEqual(p.lifts[0], {n: 'Marmot', status: 'Open', hours: '9-4', t: 25, w: 0, g: null});
+  const q = parsePark(park.replace('<span>24°F</span><span>Wind: 1 mph (G 2) • 132°</span>', '<span>--</span><span>Wind: 3 mph • 325°</span>'));
+  assert.deepEqual(q.lifts[1], {n: 'Douglas', status: 'Closed', hours: '9-4', t: null, w: 3, g: null}); assert.equal(q.lifts[3].t, 19);
   assert.throws(() => parsePark('<p>Redesigned</p>'));
 });
 const th = ['Time (PST)', 'Temp °F', 'Pcp1 in', 'PcpSum in', 'SnoHt in'].map(x => `<th><span>${x.split(' ')[0]}</span> <span>${x.split(' ')[1]}</span></th>`).join('');
@@ -41,4 +43,12 @@ test('verification: calendar day, coverage and factor', () => {
     fc[y] = [{day: k, q: i % 2 ? [.5, .8, 1, 1.3, 2] : [.5, .8, 1, 1.1, 2], nbm: 1.2}]; }
   const v = score(fc, obs);
   assert.equal(v.n, 16); assert.equal(v.rows[0].o, 1.2); assert.equal(v.cover, .5); assert.equal(v.factor, 1.2); assert.equal(v.nbm, 1); assert.equal(score({}, {}).n, 0);
+});
+test('alert text keeps only its own part', () => {
+  const description = '* WHAT...For the Winter Weather Advisory Above 4000 Feet, snow.\nAdditional snow accumulations up to 6 inches. Winds gusting as high\nas 40 mph. For the Winter Storm Warning, heavy snow expected. Total\nsnow accumulations between 2 and 4 feet. Winds gusting as high as\n65 mph.\n\n* WHERE...Siskiyou';
+  assert.equal(alertText({event: 'Winter Storm Warning', description}), 'Heavy snow expected. Total snow accumulations between 2 and 4 feet. Winds gusting as high as 65 mph.');
+  assert.equal(alertText({event: 'Winter Weather Advisory', description}), 'Above 4000 Feet, snow. Additional snow accumulations up to 6 inches. Winds gusting as high as 40 mph.');
+  assert.equal(alertText({event: 'Avalanche Watch', description: 'AVAMFR\n\nThe Center has issued a watch\n\n* WHAT...AVALANCHE WATCH. The Forest Service has issued an avalanche watch.\n\n* WHERE...'}), 'The Forest Service has issued an avalanche watch.');
+  assert.equal(alertText({event: 'High Wind Warning', description: '* WHAT...West winds 40 mph.'}), 'West winds 40 mph.');
+  assert.equal(alertText({event: 'X', description: null}), '');
 });

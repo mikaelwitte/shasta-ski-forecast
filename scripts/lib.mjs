@@ -10,14 +10,14 @@ const stamp = s => { const m = s?.match(/^(\d+)\/(\d+)\/(\d+) (\d+):(\d+)$/); if
 
 export function parsePark(html) {
   const t = toText(html), g = r => t.match(r)?.[1]?.trim() ?? null, num = r => { const v = g(r); return v === null ? null : +v; };
-  const rep = t.slice(Math.max(0, t.indexOf('Daily Conditions Report')));
+  const cut = Math.max(0, t.indexOf('Daily Conditions Report')), rep = t.slice(cut), now = t.slice(Math.max(0, t.indexOf('Current Conditions')), cut || undefined);
   const o = {
     updated: stamp(g(/Daily Conditions Report.*?Updated:\s*(\d+\/\d+\/\d+ \d+:\d+)/)), hours: g(/Operating Hours:\s*([\d:]+\s*-\s*[\d:]+|Closed)/i),
     liftsOpen: num(/Lifts Open:\s*(\d+)/), trails: num(/Trails Open:\s*(\d+)/), hwy: toText(html.match(/Ski Park Hwy:\s*<\/strong>\s*<\w+[^>]*>([^<]+)</i)?.[1] ?? '').trim() || null,
     s24: num(/24h:\s*([\d.]+)/), s48: num(/48h:\s*([\d.]+)/), s72: num(/72h:\s*([\d.]+)/), season: num(/Season.to.date:\s*([\d.]+)/)};
   o.lifts = ['Marmot', 'Douglas', 'Coyote', 'Gray Butte'].map(n => {
-    const w = t.match(new RegExp(n + '\\s+(-?\\d+)°F\\s*Wind:\\s*(\\d+) mph(?:\\s*\\(G (\\d+)\\))?')), s = rep.match(new RegExp(n + '\\s+Status:\\s*(\\w+)\\s+Hours:\\s*([\\d:]+-[\\d:]+)?'));
-    return {n, status: s?.[1] ?? null, hours: s?.[2] ?? null, t: w ? +w[1] : null, w: w ? +w[2] : null, g: w?.[3] ? +w[3] : null};
+    const c = now.match(new RegExp(n + '((?:(?!Marmot|Douglas|Coyote|Gray Butte|Lodge).)*)'))?.[1] ?? '', T = c.match(/(-?\d+)(?:\.\d+)?\s*°F/), w = c.match(/Wind:\s*(\d+) mph(?:\s*\(G (\d+)\))?/), s = rep.match(new RegExp(n + '\\s+Status:\\s*(\\w+)\\s+Hours:\\s*([\\d:]+-[\\d:]+)?'));
+    return {n, status: s?.[1] ?? null, hours: s?.[2] ?? null, t: T ? +T[1] : null, w: w ? +w[1] : null, g: w?.[2] ? +w[2] : null};
   });
   if (o.liftsOpen === null && o.s24 === null) throw Error('page layout not recognised');
   return o;
@@ -49,6 +49,16 @@ export function chainSummary(j) {
   return [{r: 'Highway 89, I-5 to McCloud', ...worst('SR-89', (a, o) => a > 41.2 && o < -122.1)}, {r: 'I-5, Redding to Weed', ...worst('I-5', a => a > 40.6 && a < 41.46)}];
 }
 
+// The WHAT paragraph. Combined products describe several alerts at once ("For the X, ... For the Y, ..."), so keep this alert's part.
+export function alertText({event, description}) {
+  const paras = (description || '').split(/\n\s*\n/).map(s => s.replace(/\s+/g, ' ').trim()), what = paras.find(s => /^\* WHAT/.test(s)) ?? paras[0] ?? '';
+  let t = what.replace(/^\* WHAT\.+\s*/, '');
+  const part = t.split(/(?=\bFor the )/).find(s => s.toLowerCase().startsWith('for the ' + event.toLowerCase()));
+  if (part) t = part.slice(8 + event.length);
+  t = t.replace(/^[\s,.]+/, '').replace(RegExp('^' + event + '\\W+', 'i'), '').trim();
+  return t && t[0].toUpperCase() + t.slice(1);
+}
+
 export function buildForecast({main, top, uv, nbm, nbmH, ens, ensH, alerts}) {
   const H = main.hourly, days = nbm.daily.time, ft = main.hourly_units?.freezing_level_height === 'm' ? 3.28084 : 1;
   const members = (o, s) => Object.keys(o).filter(k => k.endsWith(s)).map(k => o[k]).filter(r => r.every(x => x != null)).map(r => r.map(r3));
@@ -61,7 +71,7 @@ export function buildForecast({main, top, uv, nbm, nbmH, ens, ensH, alerts}) {
   const D = {pulled: new Date().toISOString(), days, t: H.temperature_2m, rh: H.relative_humidity_2m, w: H.wind_speed_10m, g: H.wind_gusts_10m, wd: H.wind_direction_10m, rw: H.wind_speed_775hPa, rd: H.wind_direction_775hPa,
     fz: H.freezing_level_height.map(x => x == null ? x : Math.round(x * ft)), cc: H.cloud_cover, vis: H.visibility, p: H.precipitation, tt: top.hourly.temperature_2m, th: top.hourly.relative_humidity_2m,
     uv: cut('uv_index'), uvc: cut('uv_index_clear_sky'), nl: nbm.daily.precipitation_sum, ns: nbm.daily.snowfall_sum, gefs: members(ens.daily, 'ncep_gefs025'), ec: members(ens.daily, 'ecmwf_ifs025_ensemble'), on,
-    alerts: (alerts?.features ?? []).map(({properties: p}) => ({event: p.event, onset: p.onset || p.effective, ends: p.ends || p.expires, text: (p.description || '').split(/\n\s*\n/)[0].replace(/^\* WHAT\.\.\./, '').replace(/\s+/g, ' ')}))};
+    alerts: (alerts?.features ?? []).map(({properties: p}) => ({event: p.event, onset: p.onset || p.effective, ends: p.ends || p.expires, text: alertText(p)}))};
   const bad = ['t', 'rh', 'w', 'g', 'rw', 'fz', 'vis', 'p', 'tt'].filter(k => D[k].length !== 56 || D[k].some(x => x == null)).concat(['nl', 'ns'].filter(k => D[k].some(x => x == null)));
   if (days.length !== 7 || bad.length || !D.gefs.length || !D.ec.length) throw Error('Incomplete forecast: ' + bad.join(', '));
   return D;

@@ -29,9 +29,13 @@ const ensH = await soft('Hourly ensemble', () => get(E + '&past_days=1&hourly=pr
 const alerts = await soft('NWS alerts', () => get('https://api.weather.gov/alerts/active?point=41.3208,-122.2039'));
 const station = await soft('Old Ski Bowl', async () => parseStation(await get('https://www.shastaavalanche.org/weather/stations/old-ski-bowl', 'text')));
 const chains = await soft('Caltrans', async () => chainSummary(await get('https://cwwp2.dot.ca.gov/data/d2/cc/ccStatusD02.json')));
-const park = await soft('Ski park', async () => parsePark(execFileSync(process.env.CHROME || 'google-chrome',
+const readPark = () => parsePark(execFileSync(process.env.CHROME || 'google-chrome',
   ['--headless=new', '--no-sandbox', '--disable-gpu', '--virtual-time-budget=25000', '--dump-dom', 'https://www.skipark.com/winter/conditions'],
-  {encoding: 'utf8', maxBuffer: 5e7, timeout: 90000, stdio: ['ignore', 'pipe', 'ignore']})));
+  {encoding: 'utf8', maxBuffer: 5e7, timeout: 90000, stdio: ['ignore', 'pipe', 'ignore']}));
+const gaps = p => p ? p.lifts.filter(l => l.t === null || l.w === null).length : 9;
+let park = await soft('Ski park', async () => readPark());
+// The lift sensors load separately. If one is missing, read the page once more and keep the fuller copy.
+if (gaps(park)) { const again = await soft('Ski park, second read', async () => readPark()); if (gaps(again) < gaps(park)) park = again; }
 
 const D = buildForecast({main, top, uv, nbm, nbmH, ens, ensH, alerts});
 
@@ -51,4 +55,4 @@ fs.writeFileSync('site/data/latest.json', JSON.stringify(D));
 fs.mkdirSync('log', {recursive: true});
 fs.writeFileSync('log/obs.json', JSON.stringify(obs, null, 0).replace(/\],/g, '],\n'));
 fs.writeFileSync('log/forecasts.json', JSON.stringify(fc, null, 0).replace(/\}\],/g, '}],\n'));
-console.log('Built', D.pulled, '| park', !!park, '| station', station?.length || 0, '| chains', !!chains, '| scored days', D.ver.n);
+console.log('Built', D.pulled, '| park', !!park, 'lift sensors missing', park ? gaps(park) : 'all', '| station', station?.length || 0, '| chains', !!chains, '| scored days', D.ver.n);

@@ -216,7 +216,7 @@ const mtnNow=()=>{
 const ver=()=>{
   const v=D.ver||{n:0,need:15};$('adj').hidden=!v.factor;document.querySelectorAll('[data-a]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.a===S.a));
   const word=x=>Math.abs(x-1)<.05?'about right':`${Math.round(Math.abs(x-1)*100)}% too ${x>1?'wet':'dry'}`;
-  $('vt').textContent=v.n?`Over ${v.n} wet day${v.n>1?'s':''}, the gauge at Old Ski Bowl fell inside the next-day box ${Math.round(v.cover*100)}% of the time. A reliable box catches 50%.`+(v.ens==null?'':` The ensemble median ran ${word(v.ens)}, and the NBM ${word(v.nbm)}.`)+(v.factor?` Station-adjusted multiplies the ensemble by ${v.factor.toFixed(2)}.`:` Adjustment starts after ${v.need} wet days.`):`No scores yet. Once hosted, each morning's next-day range is checked against the gauge at Old Ski Bowl (${E(7617)}). Adjustment starts after ${v.need} wet days.`};
+  $('vt').textContent=v.n?`Over ${v.n} wet day${v.n>1?'s':''}, the gauge at Old Ski Bowl fell inside the next-day box ${Math.round(v.cover*100)}% of the time. A reliable box catches 50%.`+(v.ens==null?'':` The ensemble median ran ${word(v.ens)}, and the NBM ${word(v.nbm)}.`)+(v.factor?` Station-adjusted multiplies the ensemble by ${v.factor.toFixed(2)}.`:` Adjustment starts after ${v.need} wet days.`):`No scores yet. Each morning's next-day range is checked against the gauge at Old Ski Bowl (${E(7617)}). Adjustment starts after ${v.need} wet days.`};
 
 const mountain=()=>{
   const y=f=>258-(f-1000)/13400*240,fz=at('fz',S.d,S.h),fy=Math.max(24,Math.min(262,y(fz))),b=y(5500),t=y(7536),snow=at('p',S.d,S.h)>.01,cl=at('cc',S.d,S.h);
